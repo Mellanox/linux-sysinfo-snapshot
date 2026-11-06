@@ -1246,9 +1246,20 @@ def mlnx_qos_handler():
 #  lldptool
 
 def lldptool_handler(command):
-    # No "lldpad" probe: it is a daemon, so it only hit the 10s timeout (4x per run)
-    status,result = get_status_output(command)
-    return status,result
+    if "eth$i" not in command:
+        return get_status_output(command)
+    if not pf_devices:
+        return 1, "No PF interfaces were found"
+
+    output = []
+    success = False
+    for interface in pf_devices:
+        interface_command = command.replace("eth$i", interface)
+        status, result = get_status_output(interface_command)
+        output.append(interface_command + "\n" + result)
+        if status == 0:
+            success = True
+    return (0 if success else 1), "\n\n".join(output)
 
 #**********************************************************
 #        cma_roce_mode/tos Handler
