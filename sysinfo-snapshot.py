@@ -328,6 +328,7 @@ commands_collection.append("find /sys/kernel/iommu_groups -type l -print | sort 
 commands_collection.append("find /sys/devices/system/node -path '*/hugepages/hugepages-*/*_hugepages' -type f -print -exec cat {} \\;")
 commands_collection.append("nvme list-subsys")
 commands_collection.append("nfsstat -m")
+commands_collection.append("mpstat -P ALL 1 5")
 # "mlxreg -d -y --get --op 'cmd_type' --reg_name PPCC" (mlxreg_handler_ppcc) is disabled: wrong output, to be improved in the next release
 mft_commands_collection = ["mst_commands_query_output", "mst status", "mst status -v", "mlxcables", "mlxdump", "mlxlink / mstlink", "mget_temp_query", 
                            "mlxmcg -d", "mlxreg -d --reg_name ROCE_ACCL --get", 
@@ -3300,6 +3301,10 @@ def add_command_if_exists(command):
             print_err_flag = 1
     elif command.startswith("ipmitool "):
         status, result = get_status_output(command, "60")
+        if status != 0:
+            print_err_flag = 1
+    elif command == "mpstat -P ALL 1 5":
+        status, result = get_status_output(command, "15")
         if status != 0:
             print_err_flag = 1
     elif (command == "show_irq_affinity_all"):
