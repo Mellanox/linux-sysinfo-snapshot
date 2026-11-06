@@ -323,6 +323,7 @@ commands_collection.append("ethtool --get-tunable pfc-prevention-tout")
 commands_collection.append("devlink dev info")
 commands_collection.append("devlink dev param show")
 commands_collection.append("devlink dev eswitch show")
+commands_collection.append("mlxfwreset query")
 # "mlxreg -d -y --get --op 'cmd_type' --reg_name PPCC" (mlxreg_handler_ppcc) is disabled: wrong output, to be improved in the next release
 mft_commands_collection = ["mst_commands_query_output", "mst status", "mst status -v", "mlxcables", "mlxdump", "mlxlink / mstlink", "mget_temp_query", 
                            "mlxmcg -d", "mlxreg -d --reg_name ROCE_ACCL --get", 
@@ -1183,6 +1184,34 @@ def devlink_eswitch_handler():
     if success:
         return 0, "\n\n".join(output)
     return switchdev_legacy_mode_handler()
+
+def mlxfwreset_query_handler():
+    output = []
+    queried_cards = set()
+    success = False
+
+    for device_description in mft_tools_pci_devices:
+        bdf = device_description.split()[0]
+        normalized_bdf = bdf if bdf.count(":") == 2 else "0000:" + bdf
+        if bdf in vf_pf_devices or normalized_bdf in vf_pf_devices:
+            continue
+        if interfaces_flag and normalized_bdf not in specific_pci_devices:
+            continue
+
+        card = normalized_bdf.rsplit(".", 1)[0]
+        if card in queried_cards:
+            continue
+        queried_cards.add(card)
+
+        command = "mlxfwreset -d " + normalized_bdf + " query"
+        status, result = get_status_output(command, "60")
+        output.append(command + "\n" + result)
+        if status == 0:
+            success = True
+
+    if not output:
+        return 1, "No supported PCI devices were found"
+    return (0 if success else 1), "\n\n".join(output)
 
 
 #**********************************************************
@@ -3181,6 +3210,10 @@ def add_command_if_exists(command):
             print_err_flag = 1
     elif command == "devlink dev eswitch show":
         status, result = devlink_eswitch_handler()
+        if status != 0:
+            print_err_flag = 1
+    elif command == "mlxfwreset query":
+        status, result = mlxfwreset_query_handler()
         if status != 0:
             print_err_flag = 1
     elif (command == "show_pretty_gids"):
