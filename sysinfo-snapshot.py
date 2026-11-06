@@ -342,6 +342,9 @@ internal_files_collection = ["/sys/devices/system/clocksource/clocksource0/curre
 available_internal_files_collection = []
 # [field_name, file_name to cat]
 external_files_collection = [["kernel config", "/boot/config-$(uname -r)"],["mlxcables --DDM/--dump","cables/mlxcables_options_output"] ,["config.gz", "/proc/config.gz"],["zoneinfo","/proc/zoneinfo"],[ "interrupts","/proc/interrupts"],["lstopo-no-graphics","lstopo-no-graphics"] ,["lstopo-no-graphics -v -c","lstopo-no-graphics -v -c"],["lspci","lspci"],["lshw","lshw"],["lspci -vvvxxxxx","lspci -vvvxxxxx"],["ps -eLo","ps -eLo"],["ucx_info -c", "ucx_info -c"],["ucx_info -f","ucx_info -f"],["sysctl -a","sysctl -a"], ["netstat -anp","netstat -anp"] ,["dmesg -T", "dmesg"], ["biosdecode", "biosdecode"], ["dmidecode", "dmidecode"], ["libvma.conf", "/etc/libvma.conf"], ["ibnetdiscover", ""], ["Installed packages", ""], ["Performance tuning analyze", ""], ["SR_IOV", ""],["other_system_files",""],["numa_node",""],["trace","/sys/kernel/debug/tracing/trace"],["lspci -nnvvvxxxx","lspci_nnvvvxxx"],["journalctl -k -o short-monotonic","journal"],["lspci -vv", "lspci_vv"]]
+previous_boot_journal_command = "journalctl --no-pager -k -b -1 -o short-monotonic"
+external_files_collection.append([previous_boot_journal_command, "journal_previous_boot"])
+external_command_timeouts = {previous_boot_journal_command: "60"}
 available_external_files_collection = []
 copy_under_files = [["etc_udev_rulesd", "/etc/udev/rules.d/"], ["lib_udev_rulesd", "/lib/udev/rules.d/"]]
 copy_openstack_dirs  = [["conf_nova", "/var/lib/config-data/puppet-generated/nova_libvirt"], ["conf_nuetron", "/var/lib/config-data/puppet-generated/neutron/"]]
@@ -4243,9 +4246,10 @@ def add_external_file_if_exists(field_name, curr_path):
         add_ext_file_handler(field_name, curr_path, command_output)
     else:
         if is_command_allowed(field_name):
-            status, command_output = get_status_output(field_name, "10")
+            timeout = external_command_timeouts.get(field_name, "10")
+            status, command_output = get_status_output(field_name, timeout)
             if (status == 0):
-                if "dmesg" in field_name or field_name == "journalctl -k -o short-monotonic":
+                if field_name in external_command_timeouts or "dmesg" in field_name or field_name == "journalctl -k -o short-monotonic":
                     add_ext_file_handler(field_name, curr_path, command_output)
                 else:
                     add_ext_file_handler(field_name, field_name, command_output)
