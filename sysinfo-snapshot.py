@@ -327,6 +327,7 @@ commands_collection.append("mlxfwreset query")
 commands_collection.append("find /sys/kernel/iommu_groups -type l -print | sort -V")
 commands_collection.append("find /sys/devices/system/node -path '*/hugepages/hugepages-*/*_hugepages' -type f -print -exec cat {} \\;")
 commands_collection.append("nvme list-subsys")
+commands_collection.append("nfsstat -m")
 # "mlxreg -d -y --get --op 'cmd_type' --reg_name PPCC" (mlxreg_handler_ppcc) is disabled: wrong output, to be improved in the next release
 mft_commands_collection = ["mst_commands_query_output", "mst status", "mst status -v", "mlxcables", "mlxdump", "mlxlink / mstlink", "mget_temp_query", 
                            "mlxmcg -d", "mlxreg -d --reg_name ROCE_ACCL --get", 
