@@ -111,7 +111,7 @@ file: /boot/grub2/menu.lst,yes,
 dmidecode,yes,
 ib_write_bw -h | grep -i cuda,no,gpu
 /usr/local/cuda/extras/demo_suite/bandwidthTest --memory=pinned --mode=range --start=65536 --end=65011712 --increment=4194304 --device=all --htod,no,gpu
-ip -s -s link show,no,
+ip -s -s -d link show,no,
 file: /etc/systemd/system/sysinit.target.wants/openibd.service,yes,
 file: /proc/buddyinfo,yes,
 asap_parameters,no,asap
