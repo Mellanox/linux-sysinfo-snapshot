@@ -353,6 +353,9 @@ external_command_timeouts[openibd_journal_command] = "60"
 rshim_journal_command = "journalctl --no-pager -u 'rshim*'"
 external_files_collection.append([rshim_journal_command, "journal_rshim"])
 external_command_timeouts[rshim_journal_command] = "60"
+ptp4l_journal_command = "journalctl --no-pager -u 'ptp4l*'"
+external_files_collection.append([ptp4l_journal_command, "journal_ptp4l"])
+external_command_timeouts[ptp4l_journal_command] = "60"
 available_external_files_collection = []
 copy_under_files = [["etc_udev_rulesd", "/etc/udev/rules.d/"], ["lib_udev_rulesd", "/lib/udev/rules.d/"]]
 copy_openstack_dirs  = [["conf_nova", "/var/lib/config-data/puppet-generated/nova_libvirt"], ["conf_nuetron", "/var/lib/config-data/puppet-generated/neutron/"]]
