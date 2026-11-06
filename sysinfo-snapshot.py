@@ -347,6 +347,9 @@ external_files_collection = [["kernel config", "/boot/config-$(uname -r)"],["mlx
 previous_boot_journal_command = "journalctl --no-pager -k -b -1 -o short-monotonic"
 external_files_collection.append([previous_boot_journal_command, "journal_previous_boot"])
 external_command_timeouts = {previous_boot_journal_command: "60"}
+openibd_journal_command = "journalctl --no-pager -u 'openibd*'"
+external_files_collection.append([openibd_journal_command, "journal_openibd"])
+external_command_timeouts[openibd_journal_command] = "60"
 available_external_files_collection = []
 copy_under_files = [["etc_udev_rulesd", "/etc/udev/rules.d/"], ["lib_udev_rulesd", "/lib/udev/rules.d/"]]
 copy_openstack_dirs  = [["conf_nova", "/var/lib/config-data/puppet-generated/nova_libvirt"], ["conf_nuetron", "/var/lib/config-data/puppet-generated/neutron/"]]
