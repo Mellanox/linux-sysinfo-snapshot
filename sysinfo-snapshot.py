@@ -318,6 +318,7 @@ commands_collection = ["ip -s -s link show", "ip -s -s addr show", "ovs-vsctl --
 commands_collection.append("ipmitool sel elist")
 commands_collection.append("ipmitool sensor list")
 commands_collection.append("lldptool -t -i eth$i -V ETS-CFG -c")
+commands_collection.append("lldptool -t -i eth$i -V ETS-REC -c")
 # "mlxreg -d -y --get --op 'cmd_type' --reg_name PPCC" (mlxreg_handler_ppcc) is disabled: wrong output, to be improved in the next release
 mft_commands_collection = ["mst_commands_query_output", "mst status", "mst status -v", "mlxcables", "mlxdump", "mlxlink / mstlink", "mget_temp_query", 
                            "mlxmcg -d", "mlxreg -d --reg_name ROCE_ACCL --get", 
