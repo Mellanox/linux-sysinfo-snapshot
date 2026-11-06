@@ -319,6 +319,7 @@ commands_collection.append("ipmitool sel elist")
 commands_collection.append("ipmitool sensor list")
 commands_collection.append("lldptool -t -i eth$i -V ETS-CFG -c")
 commands_collection.append("lldptool -t -i eth$i -V ETS-REC -c")
+commands_collection.append("ethtool --get-tunable pfc-prevention-tout")
 # "mlxreg -d -y --get --op 'cmd_type' --reg_name PPCC" (mlxreg_handler_ppcc) is disabled: wrong output, to be improved in the next release
 mft_commands_collection = ["mst_commands_query_output", "mst status", "mst status -v", "mlxcables", "mlxdump", "mlxlink / mstlink", "mget_temp_query", 
                            "mlxmcg -d", "mlxreg -d --reg_name ROCE_ACCL --get", 
@@ -1104,6 +1105,24 @@ def ethtool_S_output(mellanox_net_devices):
         res += "<td><a href=ethtool_S/ethtool_S_" + filtered_interface_name + ">ethtool -S " + interface + "</a></td>"
         res += "\n\n--------------------------------------------------"
     return res
+
+def ethtool_pfc_prevention_handler():
+    if not pf_devices:
+        return 1, "No PF interfaces were found"
+
+    output = []
+    success = False
+    for interface in pf_devices:
+        command = (
+            ethtool_command + " --get-tunable " + interface +
+            " pfc-prevention-tout"
+        )
+        status, result = get_status_output(command)
+        output.append(command + "\n" + result)
+        if status == 0:
+            success = True
+    return (0 if success else 1), "\n\n".join(output)
+
 #**********************************************************
 #        modinfo Handler
 
@@ -3147,6 +3166,10 @@ def add_command_if_exists(command):
         status = 0
         print_err_flag = 0
         command_is_string = False
+    elif command == "ethtool --get-tunable pfc-prevention-tout":
+        status, result = ethtool_pfc_prevention_handler()
+        if status != 0:
+            print_err_flag = 1
     elif (command == "modinfo"):
         result = modinfo_handler()
         status = 0
