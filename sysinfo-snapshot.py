@@ -308,7 +308,7 @@ commands_collection = ["ip -s -s link show", "ip -s -s addr show", "ovs-vsctl --
                         "service cpuspeed status", "service iptables status", "service irqbalance status", "show_irq_affinity_all",  "tgtadm --mode target --op show", "tgtadm --version", "tuned-adm active", "ulimit -a", "uname", \
                         "yy_MLX_modules_parameters", "sysclass_IB_modules_parameters", "proc_net_bonding_files","Mellanox_Nvidia_pci_buses" ,"sys_class_net_files", "teamdctl_state", "teamdctl_state_view", "teamdctl_config_dump", "teamdctl_config_dump_actual", "teamdctl_config_dump_noports", \
                         "ip -6 addr show", "ip -6 route show", "modinfo", "show_pretty_gids", "dkms status",\
-                         "gcc --version", "python_used_version", "cma_roce_mode", "cma_roce_tos", "service firewalld status", "mlnx_qos_handler", "devlink_handler", "switchdev_legacy_mode","se_linux_status", \
+                         "gcc --version", "python_used_version", "cma_roce_mode", "cma_roce_tos", "service firewalld status", "mlnx_qos_handler", "devlink_handler","se_linux_status", \
                         "ufm_logs", "virsh version","virsh list --all", "virsh vcpupin", "sys_class_infiniband_ib_paameters", "sys_class_net_ecn_ib","roce counters","route -n","numastat -n","NetworkManager --print-config","networkManager_system_connections","USER",\
                         "congestion_control_parameters","doca_pcc_counter","ecn_configuration","lsblk", "journalctl -u mlnx_snap","virtnet query --all","journalctl -u virtio-net-controller","/etc/mlnx_snap","snap_rpc.py emulation_functions_list","snap_rpc.py controller_list"\
                         ,"nvidia-smi topo -m", "nvidia-smi", "lspci -tv |grep 'NVIDIA' -A7", "nvidia-smi -q -d clock", "nvidia-smi --format=csv --query-supported-clocks=gr,mem", "ib_write_bw -h | grep -i cuda", "modinfo nv_peer_mem",\
@@ -322,6 +322,7 @@ commands_collection.append("lldptool -t -i eth$i -V ETS-REC -c")
 commands_collection.append("ethtool --get-tunable pfc-prevention-tout")
 commands_collection.append("devlink dev info")
 commands_collection.append("devlink dev param show")
+commands_collection.append("devlink dev eswitch show")
 # "mlxreg -d -y --get --op 'cmd_type' --reg_name PPCC" (mlxreg_handler_ppcc) is disabled: wrong output, to be improved in the next release
 mft_commands_collection = ["mst_commands_query_output", "mst status", "mst status -v", "mlxcables", "mlxdump", "mlxlink / mstlink", "mget_temp_query", 
                            "mlxmcg -d", "mlxreg -d --reg_name ROCE_ACCL --get", 
@@ -1159,6 +1160,29 @@ def switchdev_legacy_mode_handler():
         return 0 ,"\n".join(result)
     else:
         return 1, '/sys/class/net does not exist.'
+
+def devlink_eswitch_handler():
+    status, devices = get_status_output("devlink dev")
+    if status != 0:
+        return switchdev_legacy_mode_handler()
+
+    output = []
+    success = False
+    for line in devices.splitlines():
+        if not line.strip():
+            continue
+        device = line.split()[0]
+        if interfaces_flag and device.split("/")[-1] not in specific_pci_devices:
+            continue
+        command = "devlink dev eswitch show " + device
+        status, result = get_status_output(command)
+        output.append(command + "\n" + result)
+        if status == 0:
+            success = True
+
+    if success:
+        return 0, "\n\n".join(output)
+    return switchdev_legacy_mode_handler()
 
 
 #**********************************************************
@@ -3154,6 +3178,10 @@ def add_command_if_exists(command):
         status = 0
         if st != 0:
             status = 1
+            print_err_flag = 1
+    elif command == "devlink dev eswitch show":
+        status, result = devlink_eswitch_handler()
+        if status != 0:
             print_err_flag = 1
     elif (command == "show_pretty_gids"):
         result = show_pretty_gids_handler()
