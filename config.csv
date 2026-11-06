@@ -262,3 +262,4 @@ file: /boot/grub2/grub.conf,yes,
 nvidia-smi topo -m,no,gpu
 journalctl --no-pager -k -b -1 -o short-monotonic,yes,
 ipmitool sel elist,yes,
+ipmitool sensor list,yes,
