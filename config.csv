@@ -121,7 +121,7 @@ netstat -nlp,yes,
 iscsiadm -m host,yes,
 sm_master_is,yes,no_ib
 file: /proc/modules,yes,
-lsblk,yes,
+"lsblk -o NAME,KNAME,MAJ:MIN,RM,SIZE,RO,TYPE,ROTA,STATE,MODEL,SERIAL,WWN,HCTL,TRAN,PKNAME,MOUNTPOINT",yes,
 ucx_info -f,yes,
 cma_roce_mode,yes,
 file: /etc/systemd/system/mlnx_interface_mgr@.service,yes,
