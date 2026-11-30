@@ -301,20 +301,34 @@ gpu_command_collection = ["nvidia-smi topo -m","nvidia-smi","lspci -tv |grep 'NV
 ,"bandwidthTest","hwloc-ls"]
 PCIE_debugging_collection =  ["dmidecode", "performance_lspci", "lscpu", "mlxlink / mstlink","mst_commands_query_output","dmesg" ]
 ib_collection = []
-commands_collection = ["ip -s -s link show", "ip -s -s addr show", "ovs-vsctl --version", "ovs-vsctl show", "ovs-dpctl show", "brctl --version", "brctl show", "arp -an", "free", "blkid -c /dev/null | sort", "date", "time", \
+commands_collection = ["ip -s -s -d link show", "ip -s -s addr show", "ovs-vsctl --version", "ovs-vsctl show", "ovs-dpctl show", "brctl --version", "brctl show", "arp -an", "free", "blkid -c /dev/null | sort", "date", "time", \
                         "df -lh", "mlnx_ethtool_version", "ethtool_version", "ethtool_all_interfaces", "fdisk -l", "hostname", "ibdev2netdev", "ibdev2pcidev", "ibv_devinfo -v", "ifconfig -a", \
                         "initctl list", "ip m s", "ip n s", "iscsiadm --version", "iscsiadm -m host", "iscsiadm -m iface", "iscsiadm -m node", "iscsiadm -m session", "lscpu", "lsmod",  "lspci -tv", \
                         "mount",  "asap_parameters", "asap_tc_information","rdma_tool",  "netstat -i", "netstat -nlp", "netstat -nr", "netstat -s", "numactl --hardware", "ofed_info", "ofed_info -s", "ompi_info",  "ip route show table all", "service --status-all", \
                         "service cpuspeed status", "service iptables status", "service irqbalance status", "show_irq_affinity_all",  "tgtadm --mode target --op show", "tgtadm --version", "tuned-adm active", "ulimit -a", "uname", \
                         "yy_MLX_modules_parameters", "sysclass_IB_modules_parameters", "proc_net_bonding_files","Mellanox_Nvidia_pci_buses" ,"sys_class_net_files", "teamdctl_state", "teamdctl_state_view", "teamdctl_config_dump", "teamdctl_config_dump_actual", "teamdctl_config_dump_noports", \
                         "ip -6 addr show", "ip -6 route show", "modinfo", "show_pretty_gids", "dkms status",\
-                         "gcc --version", "python_used_version", "cma_roce_mode", "cma_roce_tos", "service firewalld status", "mlnx_qos_handler", "devlink_handler", "switchdev_legacy_mode","se_linux_status", \
+                         "gcc --version", "python_used_version", "cma_roce_mode", "cma_roce_tos", "service firewalld status", "mlnx_qos_handler", "devlink_handler","se_linux_status", \
                         "ufm_logs", "virsh version","virsh list --all", "virsh vcpupin", "sys_class_infiniband_ib_paameters", "sys_class_net_ecn_ib","roce counters","route -n","numastat -n","NetworkManager --print-config","networkManager_system_connections","USER",\
-                        "congestion_control_parameters","doca_pcc_counter","ecn_configuration","lsblk", "journalctl -u mlnx_snap","virtnet query --all","journalctl -u virtio-net-controller","/etc/mlnx_snap","snap_rpc.py emulation_functions_list","snap_rpc.py controller_list"\
+                        "congestion_control_parameters","doca_pcc_counter","ecn_configuration","lsblk -o NAME,KNAME,MAJ:MIN,RM,SIZE,RO,TYPE,ROTA,STATE,MODEL,SERIAL,WWN,HCTL,TRAN,PKNAME,MOUNTPOINT", "journalctl -u mlnx_snap","virtnet query --all","journalctl -u virtio-net-controller","/etc/mlnx_snap","snap_rpc.py emulation_functions_list","snap_rpc.py controller_list"\
                         ,"nvidia-smi topo -m", "nvidia-smi", "lspci -tv |grep 'NVIDIA' -A7", "nvidia-smi -q -d clock", "nvidia-smi --format=csv --query-supported-clocks=gr,mem", "ib_write_bw -h | grep -i cuda", "modinfo nv_peer_mem",\
                         "bandwidthTest"\
                         , "/etc/init.d/nv_peer_mem status","cuda_deviceQuery","ibstatus","ibstat","ucx_info -v", "dpkg -l net-tools | cat", "mdadm -D /dev/md*","hwloc-ls -v","systemctl list-units","nvsm dump health","lspci -nnPP -d 15b3:","lspci -nnPP -d ::0302"\
-                        ,"lldptool -ti eth$i","lldptool -tin eth$i","lldptool -t -i eth$i -V APP -c","lldptool -t -i eth$i -V PFC","ip route show","ip -6 -s -s addr show"]
+                        ,"lldptool -ti eth$i","lldptool -tin eth$i","lldptool -t -i eth$i -V APP -c","lldptool -t -i eth$i -V PFC -c","ip route show","ip -6 -s -s addr show"]
+commands_collection.append("ipmitool sel elist")
+commands_collection.append("ipmitool sensor list")
+commands_collection.append("lldptool -t -i eth$i -V ETS-CFG -c")
+commands_collection.append("lldptool -t -i eth$i -V ETS-REC -c")
+commands_collection.append("ethtool --get-tunable pfc-prevention-tout")
+commands_collection.append("devlink dev info")
+commands_collection.append("devlink dev param show")
+commands_collection.append("devlink dev eswitch show")
+commands_collection.append("mlxfwreset query")
+commands_collection.append("find /sys/kernel/iommu_groups -type l -print | sort -V")
+commands_collection.append("find /sys/devices/system/node -path '*/hugepages/hugepages-*/*_hugepages' -type f -print -exec cat {} \\;")
+commands_collection.append("nvme list-subsys")
+commands_collection.append("nfsstat -m")
+commands_collection.append("mpstat -P ALL 1 5")
 # "mlxreg -d -y --get --op 'cmd_type' --reg_name PPCC" (mlxreg_handler_ppcc) is disabled: wrong output, to be improved in the next release
 mft_commands_collection = ["mst_commands_query_output", "mst status", "mst status -v", "mlxcables", "mlxdump", "mlxlink / mstlink", "mget_temp_query", 
                            "mlxmcg -d", "mlxreg -d --reg_name ROCE_ACCL --get", 
@@ -342,6 +356,21 @@ internal_files_collection = ["/sys/devices/system/clocksource/clocksource0/curre
 available_internal_files_collection = []
 # [field_name, file_name to cat]
 external_files_collection = [["kernel config", "/boot/config-$(uname -r)"],["mlxcables --DDM/--dump","cables/mlxcables_options_output"] ,["config.gz", "/proc/config.gz"],["zoneinfo","/proc/zoneinfo"],[ "interrupts","/proc/interrupts"],["lstopo-no-graphics","lstopo-no-graphics"] ,["lstopo-no-graphics -v -c","lstopo-no-graphics -v -c"],["lspci","lspci"],["lshw","lshw"],["lspci -vvvxxxxx","lspci -vvvxxxxx"],["ps -eLo","ps -eLo"],["ucx_info -c", "ucx_info -c"],["ucx_info -f","ucx_info -f"],["sysctl -a","sysctl -a"], ["netstat -anp","netstat -anp"] ,["dmesg -T", "dmesg"], ["biosdecode", "biosdecode"], ["dmidecode", "dmidecode"], ["libvma.conf", "/etc/libvma.conf"], ["ibnetdiscover", ""], ["Installed packages", ""], ["Performance tuning analyze", ""], ["SR_IOV", ""],["other_system_files",""],["numa_node",""],["trace","/sys/kernel/debug/tracing/trace"],["lspci -nnvvvxxxx","lspci_nnvvvxxx"],["journalctl -k -o short-monotonic","journal"],["lspci -vv", "lspci_vv"]]
+previous_boot_journal_command = "journalctl --no-pager -k -b -1 -o short-monotonic"
+external_files_collection.append([previous_boot_journal_command, "journal_previous_boot"])
+external_command_timeouts = {previous_boot_journal_command: "60"}
+openibd_journal_command = "journalctl --no-pager -u 'openibd*'"
+external_files_collection.append([openibd_journal_command, "journal_openibd"])
+external_command_timeouts[openibd_journal_command] = "60"
+rshim_journal_command = "journalctl --no-pager -u 'rshim*'"
+external_files_collection.append([rshim_journal_command, "journal_rshim"])
+external_command_timeouts[rshim_journal_command] = "60"
+ptp4l_journal_command = "journalctl --no-pager -u 'ptp4l*'"
+external_files_collection.append([ptp4l_journal_command, "journal_ptp4l"])
+external_command_timeouts[ptp4l_journal_command] = "60"
+phc2sys_journal_command = "journalctl --no-pager -u 'phc2sys*'"
+external_files_collection.append([phc2sys_journal_command, "journal_phc2sys"])
+external_command_timeouts[phc2sys_journal_command] = "60"
 available_external_files_collection = []
 copy_under_files = [["etc_udev_rulesd", "/etc/udev/rules.d/"], ["lib_udev_rulesd", "/lib/udev/rules.d/"]]
 copy_openstack_dirs  = [["conf_nova", "/var/lib/config-data/puppet-generated/nova_libvirt"], ["conf_nuetron", "/var/lib/config-data/puppet-generated/neutron/"]]
@@ -1085,6 +1114,24 @@ def ethtool_S_output(mellanox_net_devices):
         res += "<td><a href=ethtool_S/ethtool_S_" + filtered_interface_name + ">ethtool -S " + interface + "</a></td>"
         res += "\n\n--------------------------------------------------"
     return res
+
+def ethtool_pfc_prevention_handler():
+    if not pf_devices:
+        return 1, "No PF interfaces were found"
+
+    output = []
+    success = False
+    for interface in pf_devices:
+        command = (
+            ethtool_command + " --get-tunable " + interface +
+            " pfc-prevention-tout"
+        )
+        status, result = get_status_output(command)
+        output.append(command + "\n" + result)
+        if status == 0:
+            success = True
+    return (0 if success else 1), "\n\n".join(output)
+
 #**********************************************************
 #        modinfo Handler
 
@@ -1119,6 +1166,57 @@ def switchdev_legacy_mode_handler():
         return 0 ,"\n".join(result)
     else:
         return 1, '/sys/class/net does not exist.'
+
+def devlink_eswitch_handler():
+    status, devices = get_status_output("devlink dev")
+    if status != 0:
+        return switchdev_legacy_mode_handler()
+
+    output = []
+    success = False
+    for line in devices.splitlines():
+        if not line.strip():
+            continue
+        device = line.split()[0]
+        if interfaces_flag and device.split("/")[-1] not in specific_pci_devices:
+            continue
+        command = "devlink dev eswitch show " + device
+        status, result = get_status_output(command)
+        output.append(command + "\n" + result)
+        if status == 0:
+            success = True
+
+    if success:
+        return 0, "\n\n".join(output)
+    return switchdev_legacy_mode_handler()
+
+def mlxfwreset_query_handler():
+    output = []
+    queried_cards = set()
+    success = False
+
+    for device_description in mft_tools_pci_devices:
+        bdf = device_description.split()[0]
+        normalized_bdf = bdf if bdf.count(":") == 2 else "0000:" + bdf
+        if bdf in vf_pf_devices or normalized_bdf in vf_pf_devices:
+            continue
+        if interfaces_flag and normalized_bdf not in specific_pci_devices:
+            continue
+
+        card = normalized_bdf.rsplit(".", 1)[0]
+        if card in queried_cards:
+            continue
+        queried_cards.add(card)
+
+        command = "mlxfwreset -d " + normalized_bdf + " query"
+        status, result = get_status_output(command, "60")
+        output.append(command + "\n" + result)
+        if status == 0:
+            success = True
+
+    if not output:
+        return 1, "No supported PCI devices were found"
+    return (0 if success else 1), "\n\n".join(output)
 
 
 #**********************************************************
@@ -1229,9 +1327,20 @@ def mlnx_qos_handler():
 #  lldptool
 
 def lldptool_handler(command):
-    # No "lldpad" probe: it is a daemon, so it only hit the 10s timeout (4x per run)
-    status,result = get_status_output(command)
-    return status,result
+    if "eth$i" not in command:
+        return get_status_output(command)
+    if not pf_devices:
+        return 1, "No PF interfaces were found"
+
+    output = []
+    success = False
+    for interface in pf_devices:
+        interface_command = command.replace("eth$i", interface)
+        status, result = get_status_output(interface_command)
+        output.append(interface_command + "\n" + result)
+        if status == 0:
+            success = True
+    return (0 if success else 1), "\n\n".join(output)
 
 #**********************************************************
 #        cma_roce_mode/tos Handler
@@ -3104,6 +3213,14 @@ def add_command_if_exists(command):
         if st != 0:
             status = 1
             print_err_flag = 1
+    elif command == "devlink dev eswitch show":
+        status, result = devlink_eswitch_handler()
+        if status != 0:
+            print_err_flag = 1
+    elif command == "mlxfwreset query":
+        status, result = mlxfwreset_query_handler()
+        if status != 0:
+            print_err_flag = 1
     elif (command == "show_pretty_gids"):
         result = show_pretty_gids_handler()
         status = 0
@@ -3117,6 +3234,10 @@ def add_command_if_exists(command):
         status = 0
         print_err_flag = 0
         command_is_string = False
+    elif command == "ethtool --get-tunable pfc-prevention-tout":
+        status, result = ethtool_pfc_prevention_handler()
+        if status != 0:
+            print_err_flag = 1
     elif (command == "modinfo"):
         result = modinfo_handler()
         status = 0
@@ -3176,6 +3297,14 @@ def add_command_if_exists(command):
         print_err_flag = 0
     elif(command == "ulimit -a"):
         status, result = getstatusoutput("ulimit -a")
+        if status != 0:
+            print_err_flag = 1
+    elif command.startswith("ipmitool "):
+        status, result = get_status_output(command, "60")
+        if status != 0:
+            print_err_flag = 1
+    elif command == "mpstat -P ALL 1 5":
+        status, result = get_status_output(command, "15")
         if status != 0:
             print_err_flag = 1
     elif (command == "show_irq_affinity_all"):
@@ -4243,9 +4372,10 @@ def add_external_file_if_exists(field_name, curr_path):
         add_ext_file_handler(field_name, curr_path, command_output)
     else:
         if is_command_allowed(field_name):
-            status, command_output = get_status_output(field_name, "10")
+            timeout = external_command_timeouts.get(field_name, "10")
+            status, command_output = get_status_output(field_name, timeout)
             if (status == 0):
-                if "dmesg" in field_name or field_name == "journalctl -k -o short-monotonic":
+                if field_name in external_command_timeouts or "dmesg" in field_name or field_name == "journalctl -k -o short-monotonic":
                     add_ext_file_handler(field_name, curr_path, command_output)
                 else:
                     add_ext_file_handler(field_name, field_name, command_output)
