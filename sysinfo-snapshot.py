@@ -5048,17 +5048,38 @@ def add_command_to_pcie_debug_dict(command):
 
 pci_devices = []
 direct = False
+PCI_DEVICE_HEADER = re.compile(r"^([0-9a-f]{4,8}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7])\s", re.I)
+PCIE_SPEED_GENERATIONS = {2.5: 1, 5: 2, 8: 3, 16: 4, 32: 5, 64: 6, 128: 7}
 
-def _validate_device():
-    """
-    Validate the device filter is valid
-    """
-    if device_filter:
-        st, _ = get_status_output("lspci -D -d 15b3: | grep '%s'" % device_filter)
-        if st != 0:
-            raise RuntimeError("Given device is not valid: %s" % device_filter)
-        print("Running tools commands for the given device: %s" % device_filter)
-    
+
+def _read_pcie_performance(output, devices_by_bdf):
+    fields = (
+        (r"\bPCIeGen\s*([0-9]{1,2}(?:\.[0-9]+)?)(?![\w.])", "desired_gen"),
+        (r"^LnkCap:.*\bSpeed\s+([0-9]+(?:\.[0-9]+)?)\s*GT/s", "desired_speed"),
+        (r"^LnkCap:.*\bWidth\s+x([0-9]+)\b", "desired_width"),
+        (r"^LnkSta:.*\bSpeed\s+([0-9]+(?:\.[0-9]+)?)\s*GT/s", "current_speed"),
+        (r"^LnkSta:.*\bWidth\s+x([0-9]+)\b", "current_width"),
+        (r"\bMaxPayload\s+([0-9]+)\s+bytes.*\bMaxReadReq\b", "current_payload_size"),
+        (r"\bMaxReadReq\s+([0-9]+)\s+bytes\b", "current_max_read_request"),
+    )
+    device = None
+    for line in output.splitlines():
+        header = PCI_DEVICE_HEADER.match(line)
+        if header:
+            device = devices_by_bdf.get(header.group(1).lower())
+        elif not line.strip():
+            device = None
+        if device is not None:
+            for pattern, field in fields:
+                if device[field] == not_available:
+                    match = re.search(pattern, line.lstrip(), re.I)
+                    if match:
+                        device[field] = float(match.group(1))
+    for device in devices_by_bdf.values():
+        # LnkSta works even when the PCIe capability is not at offset 0x60.
+        device["current_gen"] = PCIE_SPEED_GENERATIONS.get(device["current_speed"], not_available)
+
+
 def performance_lspci(check_latest=False):
     global pci_devices
     global direct
@@ -5066,214 +5087,93 @@ def performance_lspci(check_latest=False):
     global mft_tools_pci_devices
     global device_filter
 
-    if device_filter:
-        _validate_device()
     key = "PCI Configurations"
-    #lspci -D -d 15b3: - e.g 81:00.0 Ethernet controller: Mellanox Technologies MT27800 Family [ConnectX-5]
-    st, cards_num = get_status_output("lspci -D -d 15b3: | wc -l")
-    if (st != 0 or ("command not found" in cards_num) or represents_int(cards_num) == False):
-        perf_status_dict[key]    = "OK"
-        perf_val_dict[key]    = " lspci: command not found"
+    st, mlnx_cards = get_status_output("lspci -D -d 15b3:")
+    if st != 0:
+        perf_val_dict[key] = "Could not list Mellanox devices: " + mlnx_cards
         direct = True
         return
-    elif (cards_num == "0"):
-        perf_status_dict[key] = "OK"
+    cards = []
+    for line in mlnx_cards.splitlines():
+        match = PCI_DEVICE_HEADER.match(line)
+        if match:
+            cards.append((match.group(1), line))
+    if device_filter:
+        cards = [(bdf, card) for bdf, card in cards if bdf.lower() == device_filter.lower()]
+        if not cards:
+            raise RuntimeError("Given device is not valid: %s" % device_filter)
+        print("Running tools commands for the given device: %s" % device_filter)
+    if not cards:
         perf_val_dict[key] = "There are no Mellanox cards"
         direct = True
         return
 
-    st, mlnx_cards = get_status_output("lspci -D -d 15b3: | grep '%s'" % device_filter)
-    if (st != 0 or ("command not found" in mlnx_cards)):
-        perf_val_dict[key] = "command not found: lspci -D -d 15b3:"
-        direct = True
-        return
-    mlnx_cards = mlnx_cards.splitlines()
-    for card in mlnx_cards:
-        is_valid_mft_tools_dev = is_valid_mft_tools_device(card)
-        if not is_valid_mft_tools_dev:
-            # Not valid for mft tools commands
-            continue
-        mft_tools_pci_devices.append(card)
-    i = -1
+    pci_devices = []
     is_all_failed = True
-    for card in mlnx_cards:
-        i += 1
-        if card not in mft_tools_pci_devices:
-            mft_tools_cmd_run = False
-        else:
-            mft_tools_cmd_run = True
-        card_pci = card.split()[0]
-        pci_devices.append({"status":"OK", "name":card, "device":card_pci, "current_fw":"", "psid":"", "desired_gen":not_available, "current_gen":3.0, "desired_speed":8.0, "current_speed":8.0, "desired_width":8.0, "current_width":8.0, "desired_payload_size":256.0, "current_payload_size":8.0, "desired_max_read_request":4096.0, "current_max_read_request":4096.0})
-        if ( (not "[" in card) or (not "]" in card) ):
-            pci_devices[i]["status"] = not_available
+    for card_pci, card in cards:
+        has_model = "[" in card and "]" in card
+        device = dict.fromkeys(("desired_gen", "current_gen", "desired_speed", "current_speed",
+                                "desired_width", "current_width", "current_payload_size",
+                                "current_max_read_request"), not_available)
+        device.update(status="OK" if has_model else not_available, name=card, device=card_pci,
+                      current_fw="", psid="", desired_payload_size=256.0,
+                      desired_max_read_request=512.0 if has_model else 4096.0)
+        pci_devices.append(device)
+        if not is_valid_mft_tools_device(card):
             continue
-        card_str = card
-        card = card.split("[")[1]
-        card = card.split("]")[0]
-        card = card.lower()
-        if ("pcie 2.0" in card):
-            pci_devices[i]["desired_payload_size"] = 256.0
-            pci_devices[i]["desired_max_read_request"] = 512.0
-        elif (("x-2" in card) or ("x2" in card)):
-            pci_devices[i]["desired_payload_size"] = 256.0
-            pci_devices[i]["desired_max_read_request"] = 512.0
-        else:
-            pci_devices[i]["desired_payload_size"] = 256.0
-            pci_devices[i]["desired_max_read_request"] = 512.0
-        if not mft_tools_cmd_run: 
-            # skip if card is in mft_tools_pci_devices
-            # flint query will not work for these cards
+        if card not in mft_tools_pci_devices:
+            mft_tools_pci_devices.append(card)
+        if not has_model:
             continue
         st, firmwares_query, tool_used = general_fw_command_output('fwflint_q', card_pci)
-        if (st == 0):
-            #firmwares_query :-
-            #FW Version:            16.18.1000
-            #PSID:                  MT_0000000008
+        if st != 0:
+            continue
+        check_fw = re.search(r"^[ \t]*FW Version:[ \t]*(\S+)", firmwares_query, re.M)
+        check_psid = re.search(r"^[ \t]*PSID:[ \t]*(\S+)", firmwares_query, re.M)
+        if check_fw and check_psid:
             is_all_failed = False
-            check_fw = re.search("FW((.*))", firmwares_query, re.MULTILINE).group(0)
-            check_psid = re.search("PSID((.*))", firmwares_query, re.MULTILINE).group(0)
-            pci_devices[i]["current_fw"] = check_fw.split()[-1]
-            pci_devices[i]["psid"] = check_psid.split()[-1]
+            device["current_fw"] = check_fw.group(1)
+            device["psid"] = check_psid.group(1)
             if check_latest:
                 if is_command_allowed('mlxfwmanager --online-query-psid',"check_fw"):
-                    st, check_latest_fw = get_status_output("mlxfwmanager --online-query-psid " + pci_devices[i]["psid"] , "30")
+                    st, check_latest_fw = get_status_output("mlxfwmanager --online-query-psid " + device["psid"], "30")
                     if (st == 0):
-                        #     FW             14.20.1010
-                        check_latest_fw = re.search("FW((.*\n))", check_latest_fw, re.MULTILINE).group(0).splitlines()
-                        if LooseVersion(check_latest_fw[0].split()[-1] ) > LooseVersion(pci_devices[i]["current_fw"]):
-                            pci_devices[i]["status"] = "Warning"
-                            pci_devices[i]["current_fw"] = 'Warning the current Firmware- ' + pci_devices[i]["current_fw"] + ', is not latest - ' + check_latest_fw[0].split()[-1]
-                        else:
-                            pci_devices[i]["current_fw"] = pci_devices[i]["current_fw"] + "(latest version)"
+                        latest = re.search(r"^[ \t]*FW[ \t]+(\d+(?:\.\d+)+)", check_latest_fw, re.M)
+                        if latest:
+                            if LooseVersion(latest.group(1)) > LooseVersion(device["current_fw"]):
+                                device["status"] = "Warning"
+                                device["current_fw"] = 'Warning the current Firmware- ' + device["current_fw"] + ', is not latest - ' + latest.group(1)
+                            else:
+                                device["current_fw"] += "(latest version)"
                 else:
                    running_warnings.append("--check_fw flag was provided but mlxfwmanager --online-query-psid command not allowed")
-    if is_all_failed:
+    if check_latest and is_all_failed:
         running_warnings.append("--check_fw flag was provided but running flint q for all cards failed")
-    st, cards_xxx = get_status_output("lspci -D -d 15b3: -xxx | grep '%s' | grep '^70: '" % device_filter)
-    if (st != 0):
-        perf_val_dict[key] = "command not found: lspci -D -d 15b3: -xxx | grep '^70: '"
+    st, details = get_status_output("lspci -D -d 15b3: -vvv")
+    if st != 0:
+        perf_val_dict[key] = "Could not read PCIe details: " + details
         direct = True
         return
-    i = -1
-    cards_xxx = cards_xxx.splitlines()
-    for card_xxx in cards_xxx:
-        i += 1
-        if i < len(pci_devices):
-            if (len(card_xxx.split())<4):
-                pci_devices[i]["status"] = not_available
-                pci_devices[i]["current_gen"] = not_available
-                continue
-            card_cur_gen = card_xxx.split()[3]
-            if (len(card_cur_gen) > 1):
-                try:
-                    pci_devices[i]["current_gen"] = float(card_cur_gen[1])
-                except ValueError:
-                    pci_devices[i]["current_gen"] = -1.0
-            else:
-                pci_devices[i]["current_gen"] = -1.0
-    st, cards_gen = get_status_output("lspci -D -d 15b3: -vvv")
-    if (st != 0):
-        perf_val_dict[key] = "Could not read PCIe details: " + cards_gen
-        direct = True
-        return
-    devices_by_bdf = dict((device["device"].lower(), device) for device in pci_devices)
-    device = None
-    for line in cards_gen.splitlines():
-        if line and not line[0].isspace():
-            device = devices_by_bdf.get(line.split(None, 1)[0].lower())
-        if device is not None and device["desired_gen"] == not_available:
-            generation = re.search(r"\bPCIeGen\s*([0-9]{1,2}(?:\.[0-9]+)?)(?=\s|$)", line, re.IGNORECASE)
-            if generation:
-                device["desired_gen"] = float(generation.group(1))
-    st, cards_speed_width = get_status_output("lspci -D -d 15b3: -vvv | grep '%s' | grep -i Speed" % device_filter)
-    st, cards_speed_width = get_status_output("lspci -D -d 15b3: -vvv | grep '%s' | grep -i Speed" % device_filter)
-    if (st != 0):
-        perf_val_dict[key] = "command not found: lspci -D -d 15b3: -vvv | grep -i Speed"
-        direct = True
-        return
-    i = -1
-    cards_speed_width = cards_speed_width.splitlines()
-    
-    for line in cards_speed_width:
-        line = line.lower()
-        if ("lnksta:" in line):
-            i += 1
-            try:
-                pci_devices[i]["current_speed"] = float((line.split("gt/s")[0]).split()[-1])
-            except ValueError:
-                pci_devices[i]["current_speed"] = -1.0
-            if (len(line.split("width x")) > 1):
-                try:
-                    pci_devices[i]["current_width"] = float(re.split(',|[(]| ',line.split("width x")[1])[0])
-                except ValueError:
-                    pci_devices[i]["current_width"] = -1.0
-            else:
-                pci_devices[i]["current_width"] = -1.0
-        elif("lnkcap:" in line):
-            try:
-                pci_devices[i]["desired_speed"] = float((line.split("gt/s")[0]).split()[-1])
-            except ValueError as e:
-                pci_devices[i]["desired_speed"] = -1.0
-            if (len(line.split("width x")) > 1):
-                try:
-                    pci_devices[i]["desired_width"] = float(re.split(',|[(]| ',line.split("width x")[1])[0])
-                except ValueError:
-                    pci_devices[i]["desired_width"] = -1.0
-            else:
-                pci_devices[i]["desired_width"] = -1.0
-
-    st, cards_payload_read = get_status_output("lspci -D -d 15b3: -vvv | grep '%s' | grep -i MaxReadReq" % device_filter)
-    if (st != 0):
-        perf_val_dict[key] = "command not found: lspci -D -d 15b3: -vvv | grep '%s' | grep -i MaxReadReq" % device_filter
-        direct = True
-        return
-    i = -1
-    cards_payload_read = cards_payload_read.splitlines()
-    for line in cards_payload_read:
-        line = line.lower()
-        if "timed out" in line:
-            continue
-        if "maxreadreq" in line:
-            i += 1
-            try:
-                pci_devices[i]["current_payload_size"] = float((line.split(" bytes,")[0]).split()[-1])
-            except ValueError:
-                pci_devices[i]["current_payload_size"] = -1.0
-            if (len(line.split("maxreadreq ")) > 1):
-                try:
-                    pci_devices[i]["current_max_read_request"] = float((line.split("maxreadreq ")[1]).split()[0])
-                except ValueError:
-                    pci_devices[i]["current_max_read_request"] = -1.0
-            else:
-                pci_devices[i]["current_max_read_request"] = -1.0
-    if(interfaces_flag):
-        specific_pci_dev = []
-        for device in specific_pci_devices:
-            result = [d for d in pci_devices if d.get('device') == device.split(":",1)[1]]
-            specific_pci_dev.append(result[0])
-        pci_devices = specific_pci_dev
-    PCIE_debugging_information = []
-    for i in range(0, len(pci_devices)):
-        if (pci_devices[i]["status"] == not_available):
-            continue
-        if (pci_devices[i]["desired_gen"] != not_available
-                and pci_devices[i]["current_gen"] < pci_devices[i]["desired_gen"]):
-            pci_devices[i]["status"] = "Warning"
-            perf_status_dict[key] = "Warning"
-        elif (pci_devices[i]["current_speed"] < pci_devices[i]["desired_speed"]):
-            pci_devices[i]["status"] = "Warning"
-            perf_status_dict[key] = "Warning"
-        elif (pci_devices[i]["current_payload_size"] < pci_devices[i]["desired_payload_size"]):
-            pci_devices[i]["status"] = "Warning"
-            perf_status_dict[key] = "Warning"
-        elif (pci_devices[i]["current_max_read_request"] < pci_devices[i]["desired_max_read_request"]):
-            pci_devices[i]["status"] = "Warning"
-            perf_status_dict[key] = "Warning"
-
-        PCIE_debug_info = {"name": pci_devices[i]["name"],"current_fw": pci_devices[i]["current_fw"], "psid": pci_devices[i]["psid"]}
-        PCIE_debugging_information.append(PCIE_debug_info)
-    
-    add_output_to_pcie_debug_dict("devices_information", PCIE_debugging_information)
+    devices_by_bdf = {device["device"].lower(): device for device in pci_devices}
+    _read_pcie_performance(details, devices_by_bdf)
+    if interfaces_flag:
+        pci_devices = [devices_by_bdf[bdf.lower()] for bdf in specific_pci_devices
+                       if bdf.lower() in devices_by_bdf]
+    pcie_debug = []
+    for device in pci_devices:
+        if device["status"] != not_available:
+            checks = [(device["current_" + field], device["desired_" + field]) for field in
+                      ("gen", "speed", "payload_size", "max_read_request")]
+            available_checks = [(current, desired) for current, desired in checks
+                                if not_available not in (current, desired)]
+            if any(current < desired for current, desired in available_checks):
+                device["status"] = "Warning"
+                perf_status_dict[key] = "Warning"
+            elif not available_checks and device["status"] == "OK":
+                device["status"] = not_available
+        if device["status"] != not_available or device["current_fw"] or device["psid"]:
+            pcie_debug.append({field: device[field] for field in ("name", "current_fw", "psid")})
+    add_output_to_pcie_debug_dict("devices_information", pcie_debug)
 
 
 #----------------------------------------------------------
@@ -5949,11 +5849,15 @@ def html2_write_lspci(html2):
         html2.write("<br/>")
 
         #print desired width
-        html2.write("&nbsp;&nbsp;&nbsp;&nbsp;Desired Width: x" + str(pci_devices[i]["desired_width"]))
+        desired_width = pci_devices[i]["desired_width"]
+        html2.write("&nbsp;&nbsp;&nbsp;&nbsp;Desired Width: "
+                    + (not_available if desired_width == not_available else "x" + str(desired_width)))
         html2.write("<br/>")
 
         #print current width
-        html2.write("&nbsp;&nbsp;&nbsp;&nbsp;Current Width: x" + str(pci_devices[i]["current_width"]))
+        current_width = pci_devices[i]["current_width"]
+        html2.write("&nbsp;&nbsp;&nbsp;&nbsp;Current Width: "
+                    + (not_available if current_width == not_available else "x" + str(current_width)))
         html2.write("<br/>")
 
         #print desired payload size
@@ -6570,12 +6474,14 @@ def parse_interfaces_handler(interfaces):
     if net_st == 0:
         all_net_dev = all_net_dev.splitlines()
         all_net_dev = [s.strip() for s in all_net_dev]
-    pci_st , lspci_out = get_status_output("lspci -D -d 15b3: | grep '%s'" % device_filter)
+    pci_st, lspci_out = get_status_output("lspci -D -d 15b3:")
     all_pci_dev = []
     if pci_st == 0:
         lspci_out = lspci_out.splitlines()
         for line in lspci_out:
-            all_pci_dev.append("0000:" + line.strip().split()[0])
+            match = PCI_DEVICE_HEADER.match(line)
+            if match:
+                all_pci_dev.append(match.group(1).lower())
     all_mst_dev = []
     if os.path.isdir('/dev/mst'):
         all_mst_dev = os.listdir("/dev/mst")
@@ -6596,8 +6502,9 @@ def parse_interfaces_handler(interfaces):
             else:
                 print(interface + " not found in rdma/mlnx_5 devices , please make sure you entered correct device \n")
         elif len(interface.split(":")) >= 2:
-            if not interface.strip().startswith("0000:"):
+            if interface.count(":") == 1:
                 interface = "0000:" + interface
+            interface = interface.lower()
             if( pci_st == 0 and interface in all_pci_dev):
                 specific_pci_devices.append(interface)
                 keys = [key for key, value in ibdev2pcidev_mapping.items() if value == interface]
