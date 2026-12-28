@@ -5103,10 +5103,9 @@ def performance_lspci(check_latest=False):
         else:
             mft_tools_cmd_run = True
         card_pci = card.split()[0]
-        pci_devices.append({"status":"OK", "name":card, "device":card_pci, "current_fw":"", "psid":"", "desired_gen":3.0, "current_gen":3.0, "desired_speed":8.0, "current_speed":8.0, "desired_width":8.0, "current_width":8.0, "desired_payload_size":256.0, "current_payload_size":8.0, "desired_max_read_request":4096.0, "current_max_read_request":4096.0})
+        pci_devices.append({"status":"OK", "name":card, "device":card_pci, "current_fw":"", "psid":"", "desired_gen":not_available, "current_gen":3.0, "desired_speed":8.0, "current_speed":8.0, "desired_width":8.0, "current_width":8.0, "desired_payload_size":256.0, "current_payload_size":8.0, "desired_max_read_request":4096.0, "current_max_read_request":4096.0})
         if ( (not "[" in card) or (not "]" in card) ):
             pci_devices[i]["status"] = not_available
-            pci_devices[i]["desired_gen"] = not_available
             continue
         card_str = card
         card = card.split("[")[1]
@@ -5172,20 +5171,20 @@ def performance_lspci(check_latest=False):
                     pci_devices[i]["current_gen"] = -1.0
             else:
                 pci_devices[i]["current_gen"] = -1.0
-    st, cards_gen = get_status_output("lspci -D -d 15b3: -vvv | grep '%s' | grep -i PCIeGen" % device_filter)
+    st, cards_gen = get_status_output("lspci -D -d 15b3: -vvv")
     if (st != 0):
-        perf_val_dict[key] = "command not found: lspci -D -d 15b3: -vvv | grep -i PCIeGen"
+        perf_val_dict[key] = "Could not read PCIe details: " + cards_gen
         direct = True
         return
-    i = -1
-    cards_gen = cards_gen.splitlines()
-    for line in cards_gen:
-        line = line.lower()
-        i += 1
-        try:
-            pci_devices[i]["desired_gen"] = float((line.split("pciegen")[1]).strip().split()[0])
-        except ValueError:
-            pci_devices[i]["desired_gen"] = -1.0
+    devices_by_bdf = dict((device["device"].lower(), device) for device in pci_devices)
+    device = None
+    for line in cards_gen.splitlines():
+        if line and not line[0].isspace():
+            device = devices_by_bdf.get(line.split(None, 1)[0].lower())
+        if device is not None and device["desired_gen"] == not_available:
+            generation = re.search(r"\bPCIeGen\s*([0-9]{1,2}(?:\.[0-9]+)?)(?=\s|$)", line, re.IGNORECASE)
+            if generation:
+                device["desired_gen"] = float(generation.group(1))
     st, cards_speed_width = get_status_output("lspci -D -d 15b3: -vvv | grep '%s' | grep -i Speed" % device_filter)
     st, cards_speed_width = get_status_output("lspci -D -d 15b3: -vvv | grep '%s' | grep -i Speed" % device_filter)
     if (st != 0):
@@ -5257,7 +5256,8 @@ def performance_lspci(check_latest=False):
     for i in range(0, len(pci_devices)):
         if (pci_devices[i]["status"] == not_available):
             continue
-        if (pci_devices[i]["current_gen"] < pci_devices[i]["desired_gen"]):
+        if (pci_devices[i]["desired_gen"] != not_available
+                and pci_devices[i]["current_gen"] < pci_devices[i]["desired_gen"]):
             pci_devices[i]["status"] = "Warning"
             perf_status_dict[key] = "Warning"
         elif (pci_devices[i]["current_speed"] < pci_devices[i]["desired_speed"]):
@@ -5930,9 +5930,10 @@ def html2_write_lspci(html2):
             html2.write("<br/>")
 
         #print desired gen
-        if (pci_devices[i]["desired_gen"] != not_available):
-            html2.write("&nbsp;&nbsp;&nbsp;&nbsp;Desired PCIe Generation: " + str(int(pci_devices[i]["desired_gen"])))
-            html2.write("<br/>")
+        desired_gen = pci_devices[i]["desired_gen"]
+        html2.write("&nbsp;&nbsp;&nbsp;&nbsp;Desired PCIe Generation: "
+                    + (not_available if desired_gen == not_available else str(int(desired_gen))))
+        html2.write("<br/>")
 
         #print current gen
         if (pci_devices[i]["current_gen"] != not_available):
