@@ -120,7 +120,7 @@ class LooseVersion:
 ######################################################################################################
 #                                     GLOBAL GENERAL VARIABLES
 
-version = "3.8.0.3"
+version = "3.8.0.4"
 sys_argv = sys.argv
 len_argv = len(sys.argv)
 driver_required_loading = False
