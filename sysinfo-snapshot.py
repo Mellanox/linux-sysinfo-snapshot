@@ -645,24 +645,63 @@ def get_ibswitches_output(card, port):
         ibswitches = ibswitches_new
     return ibswitches_st, ibswitches
 
+SYS_IB_DIR = "/sys/class/infiniband"
+
+def get_ib_cards_ports(sys_ibdir=None):
+    """ Return {card: [port, ...]} for ports with link_layer == InfiniBand. """
+    if sys_ibdir is None:
+        sys_ibdir = SYS_IB_DIR
+    ib_ports = {}
+    if not os.path.isdir(sys_ibdir):
+        return ib_ports
+    try:
+        ibdevs = sorted(os.listdir(sys_ibdir))
+    except OSError:
+        return ib_ports
+    for card_name in ibdevs:
+        ports_dir = os.path.join(sys_ibdir, card_name, "ports")
+        if not os.path.isdir(ports_dir):
+            continue
+        try:
+            ports = sorted(os.listdir(ports_dir))
+        except OSError:
+            continue
+        card_ib_ports = []
+        for port_num in ports:
+            link_layer_path = os.path.join(ports_dir, port_num, "link_layer")
+            try:
+                with open(link_layer_path, 'r') as f:
+                    if f.read().strip().lower() == "infiniband":
+                        card_ib_ports.append(port_num)
+            except (OSError, IOError):
+                continue
+        if card_ib_ports:
+            ib_ports[card_name] = card_ib_ports
+    return ib_ports
+
+def has_ib_ports(sys_ibdir=None):
+    return bool(get_ib_cards_ports(sys_ibdir))
+
 #get the cards and ports that are installed and updates the active subnets
-def get_installed_cards_ports():
+def get_installed_cards_ports(sys_ibdir=None):
     global active_subnets
     global installed_cards_ports
     global all_sm_on_fabric
 
-    sys_ibdir='/sys/class/infiniband'
-    if not os.path.exists(sys_ibdir):
+    if sys_ibdir is None:
+        sys_ibdir = SYS_IB_DIR
+    active_subnets = {}
+    installed_cards_ports = {}
+    all_sm_on_fabric = []
+
+    if not os.path.isdir(sys_ibdir):
         return sys_ibdir + " does not exist"
-    
-    ibdevs = os.listdir(sys_ibdir)
-    for card_name in ibdevs:
-        ibdev_path = sys_ibdir + "/" + card_name + "/ports"
-        installed_cards_ports[card_name] = []
-        for port_num in os.listdir(ibdev_path):
-            all_sm_on_fabric = []
-            installed_cards_ports[card_name].append(port_num)
-            st, ibnetdiscover_output = get_status_output("/usr/sbin/ibnetdiscover -C " + card_name + " -P " + port_num + "")
+
+    ib_ports = get_ib_cards_ports(sys_ibdir)
+    for card_name in sorted(ib_ports):
+        installed_cards_ports[card_name] = list(ib_ports[card_name])
+        for port_num in ib_ports[card_name]:
+            st, ibnetdiscover_output = get_status_output("/usr/sbin/ibnetdiscover -C " + card_name + " -P " + port_num)
             if st != 0:
                 continue
             ibnetdiscover_output_hashed = hashlib.sha256(ibnetdiscover_output.encode('utf-8')).hexdigest()
@@ -4125,7 +4164,7 @@ def add_external_file_if_exists(field_name, curr_path):
             err_command +=command
     elif (field_name == "ibnetdiscover"):
         if is_command_allowed("ibnetdiscover","no_ib"):
-            if (is_ib == 0 and no_ib_flag == False):
+            if (is_ib == 0 and no_ib_flag == False and has_ib_ports()):
                 ibnetdiscover_command = ib_res + " --virt "
                 status, command_output = get_status_output(ibnetdiscover_command)
                 if (status == 0):
@@ -4148,11 +4187,13 @@ def add_external_file_if_exists(field_name, curr_path):
                 if (is_ib != 0 and no_ib_flag == True):
                     reason = "which ibnetdiscover, and because --no_ib flag was provided"
                     err_command += reason + "\n\nNo 'ibnetdiscover_p' External File\nReason: Couldn't find command: " + reason
-                if (is_ib == 0 and no_ib_flag == True):
+                elif (is_ib == 0 and no_ib_flag == True):
                     err_command = "No '" + field_name + "' External File\nReason: --no_ib flag was provided\n\nNo 'ibnetdiscover_p' External File\nReason: --no_ib flag was provided"
-                if (is_ib != 0 and no_ib_flag == False):
+                elif (is_ib != 0 and no_ib_flag == False):
                     err_command += "which ibnetdiscover"
                     err_command += "\n\nNo 'ibnetdiscover_p' External File\nReason: Couldn't find command: which ibnetdiscover"
+                else:
+                    err_command = "No '" + field_name + "' External File\nReason: no InfiniBand ports found\n\nNo 'ibnetdiscover_p' External File\nReason: no InfiniBand ports found"
     elif (field_name == "Installed packages"):
         if is_command_allowed("Installed_packages"):
             if (cur_os != "debian"):
@@ -4564,11 +4605,14 @@ def arrange_external_files_section():
         print("\t----------------------------------------------------")
 
 def arrange_dicts():
+    global st_saquery
     arrange_server_commands_section()
     arrange_internal_files_section()
     arrange_external_files_section()
-    if not no_ib_flag:
+    if not no_ib_flag and has_ib_ports():
         update_saquery()
+    else:
+        st_saquery = 1
     if (st_saquery == 0 and no_ib_flag == False):
         arrange_fabric_commands_section()
     else:
